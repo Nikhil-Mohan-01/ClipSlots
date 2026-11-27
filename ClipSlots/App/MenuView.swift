@@ -2,12 +2,21 @@ import SwiftUI
 
 /// Status menu UI.
 ///
-/// Checkpoint 1: static placeholder rows. Live previews from `SlotStore` arrive in Checkpoint 7.
+/// Static placeholder rows for now. Live previews from `SlotStore` arrive in Checkpoint 7.
 struct MenuView: View {
+    @ObservedObject var permissions: Permissions
+
     /// Slots in display order: 1…9, then 10 (bound to the `0` key).
     private let slots = Array(1...10)
 
     var body: some View {
+        if !permissions.isTrusted {
+            Button("⚠️ Accessibility Access Needed…") {
+                OnboardingWindowController.shared.show()
+            }
+            Divider()
+        }
+
         ForEach(slots, id: \.self) { slot in
             Button("\(Self.shortcutLabel(for: slot))  ·  Empty") {}
                 .disabled(true)
