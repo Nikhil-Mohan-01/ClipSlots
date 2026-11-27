@@ -114,6 +114,28 @@ final class PasteboardSnapshotTests: XCTestCase {
 
     // MARK: - Things that must not be captured
 
+    func testOfficeInMemoryPointersAreDropped() throws {
+        // What Microsoft Word puts on the clipboard (trimmed).
+        let dataObject = NSPasteboard.PasteboardType("com.microsoft.DataObject")
+        let oleSource = NSPasteboard.PasteboardType("com.microsoft.ole.source.87739.0x105dea5a8")
+        let descriptor = NSPasteboard.PasteboardType("com.microsoft.Object-Descriptor")
+        let appID = NSPasteboard.PasteboardType("com.microsoft.appbundleid")
+        source.declareTypes([descriptor, .rtf, .string, oleSource, dataObject, appID], owner: nil)
+        source.setData(Data(count: 148), forType: descriptor)
+        source.setData(Data("{\\rtf1 First}".utf8), forType: .rtf)
+        source.setString("First", forType: .string)
+        source.setData(Data(), forType: oleSource)
+        source.setData(Data(count: 16), forType: dataObject)
+        source.setString("com.microsoft.Word", forType: appID)
+
+        let slot = try XCTUnwrap(PasteboardSnapshot.capture(from: source).snapshot)
+        XCTAssertEqual(slot.items.first?.types, [.rtf, .string, appID])
+
+        // The short-lived copy of the user's clipboard keeps them (still valid at that point).
+        let userCopy = try XCTUnwrap(PasteboardSnapshot.capture(from: source, keepProcessBoundTypes: true).snapshot)
+        XCTAssertEqual(userCopy.items.first?.types, [descriptor, .rtf, .string, oleSource, dataObject, appID])
+    }
+
     func testEmptyPasteboard() {
         XCTAssertEqual(PasteboardSnapshot.capture(from: source), .empty)
     }

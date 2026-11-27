@@ -45,6 +45,25 @@ struct PasteboardSnapshot: Equatable {
         NSPasteboard.PasteboardType("public.utf16-external-plain-text"),
     ]
 
+    /// Types that don't hold content but point into the source app's memory (its own internal
+    /// copy buffer). They're only valid while that copy is the latest one: once the app copies
+    /// something else, pasting an old snapshot that still carries them makes the app paste its
+    /// *newest* copy instead. Slots leave them out so the app falls back to the real data
+    /// (RTF, HTML, plain text…).
+    ///
+    /// Microsoft Office (Word, Excel, PowerPoint) writes `DataObject` and `ole.source.<pid>.<addr>`.
+    static let processBoundTypes: Set<NSPasteboard.PasteboardType> = [
+        NSPasteboard.PasteboardType("com.microsoft.DataObject"),
+        NSPasteboard.PasteboardType("com.microsoft.Object-Descriptor"),
+    ]
+    static let processBoundTypePrefixes = [
+        "com.microsoft.ole.source.",
+    ]
+
+    static func isProcessBound(_ type: NSPasteboard.PasteboardType) -> Bool {
+        processBoundTypes.contains(type) || processBoundTypePrefixes.contains { type.rawValue.hasPrefix($0) }
+    }
+
     enum CaptureResult: Equatable {
         case captured(PasteboardSnapshot)
         /// Nothing on the pasteboard (or nothing readable).
@@ -62,12 +81,18 @@ struct PasteboardSnapshot: Equatable {
 
     /// Reads every item and every type from `pasteboard`.
     ///
-    /// - Parameter skipConcealed: refuse content marked concealed/transient. Pass false only for
-    ///   short-lived in-memory copies, such as saving the user's clipboard during a slot paste.
+    /// - Parameters:
+    ///   - skipConcealed: refuse content marked concealed/transient.
+    ///   - keepProcessBoundTypes: keep pointers into the source app's memory (see
+    ///     `processBoundTypes`).
+    ///
+    ///   Pass false / true respectively only for short-lived in-memory copies, such as saving the
+    ///   user's clipboard during a slot paste, which is put back before anything else is copied.
     static func capture(
         from pasteboard: NSPasteboard = .general,
         maxBytes: Int = defaultMaxBytes,
-        skipConcealed: Bool = true
+        skipConcealed: Bool = true,
+        keepProcessBoundTypes: Bool = false
     ) -> CaptureResult {
         guard let pbItems = pasteboard.pasteboardItems, !pbItems.isEmpty else { return .empty }
 
@@ -81,6 +106,7 @@ struct PasteboardSnapshot: Equatable {
         for pbItem in pbItems {
             var item = Item(types: [], data: [:])
             for type in pbItem.types where !synthesizedTypes.contains(type) {
+                if !keepProcessBoundTypes && isProcessBound(type) { continue }
                 // data(forType:) also resolves promised (lazily provided) data.
                 guard let data = pbItem.data(forType: type) else { continue }
                 total += data.count

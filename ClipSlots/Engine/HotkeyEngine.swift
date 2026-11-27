@@ -207,7 +207,8 @@ final class HotkeyEngine: ObservableObject {
             userClipboard = pending.snapshot
         } else {
             // Saved only in memory for a moment, so concealed content and big items are kept too.
-            userClipboard = PasteboardSnapshot.capture(maxBytes: .max, skipConcealed: false).snapshot
+            userClipboard = PasteboardSnapshot.capture(maxBytes: .max, skipConcealed: false,
+                                                       keepProcessBoundTypes: true).snapshot
         }
 
         guard slotSnapshot.restore() else {
