@@ -8,7 +8,18 @@
 
 /* Begin PBXFileReference section */
 		C5A100000000000000000001 /* ClipSlots.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = ClipSlots.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		C5A100000000000000000010 /* ClipSlotsTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = ClipSlotsTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
+
+/* Begin PBXContainerItemProxy section */
+		C5A100000000000000000016 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = C5A100000000000000000009 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = C5A100000000000000000006;
+			remoteInfo = ClipSlots;
+		};
+/* End PBXContainerItemProxy section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		C5A100000000000000000002 /* ClipSlots */ = {
@@ -16,10 +27,22 @@
 			path = ClipSlots;
 			sourceTree = "<group>";
 		};
+		C5A100000000000000000011 /* ClipSlotsTests */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = ClipSlotsTests;
+			sourceTree = "<group>";
+		};
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
 		C5A100000000000000000003 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5A100000000000000000012 /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -33,6 +56,7 @@
 			isa = PBXGroup;
 			children = (
 				C5A100000000000000000002 /* ClipSlots */,
+				C5A100000000000000000011 /* ClipSlotsTests */,
 				C5A100000000000000000005 /* Products */,
 			);
 			sourceTree = "<group>";
@@ -41,6 +65,7 @@
 			isa = PBXGroup;
 			children = (
 				C5A100000000000000000001 /* ClipSlots.app */,
+				C5A100000000000000000010 /* ClipSlotsTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -70,6 +95,29 @@
 			productReference = C5A100000000000000000001 /* ClipSlots.app */;
 			productType = "com.apple.product-type.application";
 		};
+		C5A100000000000000000015 /* ClipSlotsTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = C5A100000000000000000018 /* Build configuration list for PBXNativeTarget "ClipSlotsTests" */;
+			buildPhases = (
+				C5A100000000000000000013 /* Sources */,
+				C5A100000000000000000012 /* Frameworks */,
+				C5A100000000000000000014 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				C5A100000000000000000017 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				C5A100000000000000000011 /* ClipSlotsTests */,
+			);
+			name = ClipSlotsTests;
+			packageProductDependencies = (
+			);
+			productName = ClipSlotsTests;
+			productReference = C5A100000000000000000010 /* ClipSlotsTests.xctest */;
+			productType = "com.apple.product-type.bundle.unit-test";
+		};
 /* End PBXNativeTarget section */
 
 /* Begin PBXProject section */
@@ -82,6 +130,10 @@
 				TargetAttributes = {
 					C5A100000000000000000006 = {
 						CreatedOnToolsVersion = 26.3;
+					};
+					C5A100000000000000000015 = {
+						CreatedOnToolsVersion = 26.3;
+						TestTargetID = C5A100000000000000000006;
 					};
 				};
 			};
@@ -100,12 +152,20 @@
 			projectRoot = "";
 			targets = (
 				C5A100000000000000000006 /* ClipSlots */,
+				C5A100000000000000000015 /* ClipSlotsTests */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
 		C5A100000000000000000008 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C5A100000000000000000014 /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
@@ -122,7 +182,22 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C5A100000000000000000013 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		C5A100000000000000000017 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = C5A100000000000000000006 /* ClipSlots */;
+			targetProxy = C5A100000000000000000016 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		C5A10000000000000000000C /* Debug */ = {
@@ -233,6 +308,44 @@
 			};
 			name = Release;
 		};
+		C5A100000000000000000019 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7A5DKPAXAA;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.clipslots.ClipSlotsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ClipSlots.app/Contents/MacOS/ClipSlots";
+			};
+			name = Debug;
+		};
+		C5A10000000000000000001A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_IDENTITY = "Apple Development";
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 7A5DKPAXAA;
+				GENERATE_INFOPLIST_FILE = YES;
+				MACOSX_DEPLOYMENT_TARGET = 14.0;
+				MARKETING_VERSION = 0.1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.clipslots.ClipSlotsTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_EMIT_LOC_STRINGS = NO;
+				SWIFT_VERSION = 5.0;
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/ClipSlots.app/Contents/MacOS/ClipSlots";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -250,6 +363,15 @@
 			buildConfigurations = (
 				C5A10000000000000000000E /* Debug */,
 				C5A10000000000000000000F /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		C5A100000000000000000018 /* Build configuration list for PBXNativeTarget "ClipSlotsTests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				C5A100000000000000000019 /* Debug */,
+				C5A10000000000000000001A /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

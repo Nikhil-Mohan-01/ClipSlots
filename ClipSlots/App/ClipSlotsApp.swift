@@ -27,7 +27,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var trustCancellable: AnyCancellable?
     private var retryTimer: Timer?
 
+    /// True when the app was launched as the host for unit tests.
+    static let isRunningTests = ProcessInfo.processInfo.environment["XCTestConfigurationFilePath"] != nil
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Under XCTest, don't show onboarding or install a system-wide keyboard tap.
+        guard !Self.isRunningTests else { return }
         Task { @MainActor in
             let permissions = Permissions.shared
             if !permissions.isTrusted {
