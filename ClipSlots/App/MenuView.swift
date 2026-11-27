@@ -5,6 +5,7 @@ import SwiftUI
 /// Static placeholder rows for now. Live previews from `SlotStore` arrive in Checkpoint 7.
 struct MenuView: View {
     @ObservedObject var permissions: Permissions
+    @ObservedObject var engine: HotkeyEngine = .shared
 
     /// Slots in display order: 1…9, then 10 (bound to the `0` key).
     private let slots = Array(1...10)
@@ -14,6 +15,9 @@ struct MenuView: View {
             Button("⚠️ Accessibility Access Needed…") {
                 OnboardingWindowController.shared.show()
             }
+            Divider()
+        } else {
+            Text(engine.isRunning ? "Keyboard listener: On" : "Keyboard listener: Starting…")
             Divider()
         }
 

@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// ClipSlots entry point.
@@ -21,11 +22,47 @@ struct ClipSlotsApp: App {
     }
 }
 
+@MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var trustCancellable: AnyCancellable?
+    private var retryTimer: Timer?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task { @MainActor in
-            if !Permissions.shared.isTrusted {
+            let permissions = Permissions.shared
+            if !permissions.isTrusted {
                 OnboardingWindowController.shared.show()
+            }
+            // Run the event tap exactly while we're trusted: start on grant, stop on revoke.
+            trustCancellable = permissions.$isTrusted
+                .removeDuplicates()
+                .sink { [weak self] trusted in
+                    self?.updateEngine(trusted: trusted)
+                }
+        }
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        HotkeyEngine.shared.stop()
+    }
+
+    private func updateEngine(trusted: Bool) {
+        retryTimer?.invalidate()
+        retryTimer = nil
+        guard trusted else {
+            HotkeyEngine.shared.stop()
+            return
+        }
+        if !HotkeyEngine.shared.start() {
+            // Right after a grant, tap creation can briefly still fail. Retry until it works.
+            retryTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self, Permissions.shared.isTrusted else { return }
+                    if HotkeyEngine.shared.start() {
+                        self.retryTimer?.invalidate()
+                        self.retryTimer = nil
+                    }
+                }
             }
         }
     }
