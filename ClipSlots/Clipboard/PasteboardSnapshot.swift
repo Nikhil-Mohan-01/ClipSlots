@@ -61,14 +61,20 @@ struct PasteboardSnapshot: Equatable {
     }
 
     /// Reads every item and every type from `pasteboard`.
+    ///
+    /// - Parameter skipConcealed: refuse content marked concealed/transient. Pass false only for
+    ///   short-lived in-memory copies, such as saving the user's clipboard during a slot paste.
     static func capture(
         from pasteboard: NSPasteboard = .general,
-        maxBytes: Int = defaultMaxBytes
+        maxBytes: Int = defaultMaxBytes,
+        skipConcealed: Bool = true
     ) -> CaptureResult {
         guard let pbItems = pasteboard.pasteboardItems, !pbItems.isEmpty else { return .empty }
 
-        let allTypes = Set(pbItems.flatMap(\.types)).union(pasteboard.types ?? [])
-        if !allTypes.isDisjoint(with: skipMarkers) { return .concealed }
+        if skipConcealed {
+            let allTypes = Set(pbItems.flatMap(\.types)).union(pasteboard.types ?? [])
+            if !allTypes.isDisjoint(with: skipMarkers) { return .concealed }
+        }
 
         var items: [Item] = []
         var total = 0
