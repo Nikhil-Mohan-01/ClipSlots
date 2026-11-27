@@ -32,6 +32,12 @@ final class SlotStore: ObservableObject {
         slots[slot - 1] = Slot(snapshot: snapshot, savedAt: Date(), summary: SlotSummary(snapshot))
     }
 
+    /// Puts a slot back as it was saved earlier (used when loading from disk).
+    func load(_ snapshot: PasteboardSnapshot, savedAt: Date, intoSlot slot: Int) {
+        guard Self.slotNumbers.contains(slot) else { return }
+        slots[slot - 1] = Slot(snapshot: snapshot, savedAt: savedAt, summary: SlotSummary(snapshot))
+    }
+
     func clear(slot: Int) {
         guard Self.slotNumbers.contains(slot) else { return }
         slots[slot - 1] = nil

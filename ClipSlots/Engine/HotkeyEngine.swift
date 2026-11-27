@@ -1,4 +1,5 @@
 import AppKit
+import Combine
 import CoreGraphics
 import os
 
@@ -22,6 +23,8 @@ final class HotkeyEngine: ObservableObject {
 
     private var machine = ChordStateMachine()
     private let store: SlotStore = .shared
+    private let settings: AppSettings = .shared
+    private var settingsCancellable: AnyCancellable?
 
     /// `NSPasteboard.general.changeCount` when the latest ⌘C passed through.
     private var copyBaselineChangeCount = 0
@@ -35,9 +38,24 @@ final class HotkeyEngine: ObservableObject {
     /// pasteboard and write their data in separate steps.
     private static let copySettleTime: TimeInterval = 0.03
 
-    /// How long after a slot paste to put the user's own clipboard back (design default 200 ms).
+    /// How long after a slot paste to put the user's own clipboard back (setting, default 200 ms).
     /// The app has to have read the pasteboard by then; slow (e.g. Electron) apps may need more.
-    private static let clipboardRestoreDelay: TimeInterval = 0.2
+    private var clipboardRestoreDelay: TimeInterval { Double(settings.restoreDelayMs) / 1000 }
+
+    /// For "restore clipboard after slot copy": the clipboard as last seen, refreshed in the
+    /// background. ⌘C + N can't read the old clipboard itself, because reading a large clipboard
+    /// inside the key callback would stall typing, and after the callback the app has already
+    /// replaced it.
+    private struct ClipboardCache {
+        let changeCount: Int
+        /// nil if the clipboard was empty.
+        let snapshot: PasteboardSnapshot?
+        /// False if the clipboard couldn't be kept (over the size cap): don't restore anything.
+        var isKnown = true
+    }
+    private var clipboardCache: ClipboardCache?
+    private var clipboardWatchTimer: Timer?
+    private static let clipboardWatchInterval: TimeInterval = 0.25
 
     /// The user's clipboard, waiting to be put back after a slot paste.
     private struct PendingRestore {
@@ -54,7 +72,25 @@ final class HotkeyEngine: ObservableObject {
     /// Callbacks slower than this are reported even in Release builds.
     private static let slowCallbackThreshold: UInt64 = 5_000_000 // 5 ms, in ns
 
-    private init() {}
+    private init() {
+        machine = makeMachine()
+        settingsCancellable = settings.objectWillChange
+            .receive(on: DispatchQueue.main) // objectWillChange fires before the new value is set
+            .sink { [weak self] in self?.applySettings() }
+    }
+
+    private func makeMachine() -> ChordStateMachine {
+        ChordStateMachine(copyWindow: UInt64(settings.copyWindowMs) * 1_000_000,
+                          pasteHoldTimeout: UInt64(settings.pasteHoldMs) * 1_000_000)
+    }
+
+    private func applySettings() {
+        machine.copyWindow = UInt64(settings.copyWindowMs) * 1_000_000
+        machine.pasteHoldTimeout = UInt64(settings.pasteHoldMs) * 1_000_000
+        if !settings.restoreClipboardAfterSlotCopy {
+            clipboardCache = nil
+        }
+    }
 
     // MARK: - Lifecycle
 
@@ -86,6 +122,9 @@ final class HotkeyEngine: ObservableObject {
 
         self.tap = tap
         self.runLoopSource = source
+        clipboardWatchTimer = Timer.scheduledTimer(withTimeInterval: Self.clipboardWatchInterval, repeats: true) { [weak self] _ in
+            self?.refreshClipboardCache()
+        }
         isRunning = true
         log.info("Event tap started")
         return true
@@ -100,7 +139,10 @@ final class HotkeyEngine: ObservableObject {
         CFMachPortInvalidate(tap)
         self.tap = nil
         self.runLoopSource = nil
-        machine = ChordStateMachine()
+        machine = makeMachine()
+        clipboardWatchTimer?.invalidate()
+        clipboardWatchTimer = nil
+        clipboardCache = nil
         isRunning = false
         log.info("Event tap stopped")
     }
@@ -222,7 +264,7 @@ final class HotkeyEngine: ObservableObject {
 
         let work = DispatchWorkItem { [weak self] in self?.restorePendingClipboard() }
         pendingRestore = PendingRestore(snapshot: userClipboard, changeCountAfterSlotWrite: changeCount, work: work)
-        DispatchQueue.main.asyncAfter(deadline: .now() + Self.clipboardRestoreDelay, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + clipboardRestoreDelay, execute: work)
     }
 
     /// Puts the user's clipboard back now, if a slot paste left one waiting.
@@ -237,6 +279,45 @@ final class HotkeyEngine: ObservableObject {
         } else {
             NSPasteboard.general.clearContents()
         }
+        if settings.restoreClipboardAfterSlotCopy {
+            clipboardCache = ClipboardCache(changeCount: NSPasteboard.general.changeCount, snapshot: pending.snapshot)
+        }
+    }
+
+    // MARK: - Restore after slot copy
+
+    /// Background tick: re-snapshot the clipboard when it changes, if the setting is on.
+    private func refreshClipboardCache() {
+        guard settings.restoreClipboardAfterSlotCopy,
+              pendingRestore == nil // the clipboard holds a slot right now, not the user's content
+        else { return }
+        let changeCount = NSPasteboard.general.changeCount
+        guard clipboardCache?.changeCount != changeCount else { return }
+        // Pointers into the source app are dropped: by the time this is put back, that app's
+        // latest copy is the slot copy, so they'd point at the wrong thing.
+        switch PasteboardSnapshot.capture(skipConcealed: false) {
+        case .captured(let snapshot):
+            clipboardCache = ClipboardCache(changeCount: changeCount, snapshot: snapshot)
+        case .empty, .concealed:
+            clipboardCache = ClipboardCache(changeCount: changeCount, snapshot: nil)
+        case .tooLarge:
+            clipboardCache = ClipboardCache(changeCount: changeCount, snapshot: nil, isKnown: false)
+        }
+    }
+
+    /// After ⌘C + N saved the copy: put back what was on the clipboard before that ⌘C.
+    private func restoreClipboardFromBeforeCopy() {
+        guard let cache = clipboardCache, cache.isKnown, cache.changeCount == copyBaselineChangeCount else {
+            // The clipboard changed in the moment before ⌘C and the background copy is stale.
+            log.info("Previous clipboard not known; leaving the new copy on the clipboard")
+            return
+        }
+        if let snapshot = cache.snapshot {
+            snapshot.restore()
+        } else {
+            NSPasteboard.general.clearContents()
+        }
+        clipboardCache = ClipboardCache(changeCount: NSPasteboard.general.changeCount, snapshot: cache.snapshot)
     }
 
     /// Polls until the app's ⌘C lands on the pasteboard, then snapshots it into `slot`.
@@ -271,6 +352,9 @@ final class HotkeyEngine: ObservableObject {
         case .captured(let snapshot):
             store.save(snapshot, toSlot: slot)
             MenuBarFeedback.shared.slotSaved(slot)
+            if settings.restoreClipboardAfterSlotCopy {
+                restoreClipboardFromBeforeCopy()
+            }
             log.info("Saved \(snapshot.byteCount, privacy: .public) bytes to slot \(slot, privacy: .public)")
         case .concealed:
             log.info("Slot \(slot, privacy: .public) copy skipped: content is marked concealed/transient")

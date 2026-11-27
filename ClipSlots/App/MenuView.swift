@@ -1,12 +1,13 @@
 import SwiftUI
 
-/// Status menu UI: one row per slot, then Clear All and Quit.
+/// Status menu UI: one row per slot, then Clear All, Settings, Launch at Login and Quit.
 ///
 /// Click a filled row to put that slot on the system clipboard; ⌥-click it to clear the slot.
 struct MenuView: View {
     @ObservedObject var permissions: Permissions
     @ObservedObject var engine: HotkeyEngine = .shared
     @ObservedObject var store: SlotStore = .shared
+    @ObservedObject var loginItem: LoginItem = .shared
 
     var body: some View {
         if !permissions.isTrusted {
@@ -31,6 +32,17 @@ struct MenuView: View {
             store.clearAll()
         }
         .disabled(store.isEmpty)
+
+        Divider()
+
+        Button("Settings…") {
+            SettingsWindowController.shared.show()
+        }
+        .keyboardShortcut(",")
+        Toggle("Launch at Login", isOn: Binding(
+            get: { loginItem.isEnabled || loginItem.needsApproval },
+            set: { loginItem.setEnabled($0) }
+        ))
 
         Divider()
 

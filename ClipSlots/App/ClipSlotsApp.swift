@@ -39,6 +39,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         // Under XCTest, don't show onboarding or install a system-wide keyboard tap.
         guard !Self.isRunningTests else { return }
+        Persistence.shared.start()
+
         Task { @MainActor in
             let permissions = Permissions.shared
             if !permissions.isTrusted {
@@ -55,6 +57,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func applicationWillTerminate(_ notification: Notification) {
         HotkeyEngine.shared.stop()
+        // Slot changes are saved after a short debounce; write anything still pending.
+        if AppSettings.shared.persistSlots {
+            Persistence.shared.sync(SlotStore.shared.slots)
+            Persistence.shared.flush()
+        }
     }
 
     private func updateEngine(trusted: Bool) {
