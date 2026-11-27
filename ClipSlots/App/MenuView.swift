@@ -2,13 +2,11 @@ import SwiftUI
 
 /// Status menu UI.
 ///
-/// Static placeholder rows for now. Live previews from `SlotStore` arrive in Checkpoint 7.
+/// Slot rows show a one-line preview; thumbnails, file icons and clearing arrive in Checkpoint 7.
 struct MenuView: View {
     @ObservedObject var permissions: Permissions
     @ObservedObject var engine: HotkeyEngine = .shared
-
-    /// Slots in display order: 1…9, then 10 (bound to the `0` key).
-    private let slots = Array(1...10)
+    @ObservedObject var store: SlotStore = .shared
 
     var body: some View {
         if !permissions.isTrusted {
@@ -21,9 +19,17 @@ struct MenuView: View {
             Divider()
         }
 
-        ForEach(slots, id: \.self) { slot in
-            Button("\(Self.shortcutLabel(for: slot))  ·  Empty") {}
-                .disabled(true)
+        // Display order: 1…9, then 10 (bound to the `0` key).
+        ForEach(SlotStore.slotNumbers, id: \.self) { slot in
+            if let filled = store[slot] {
+                // Clicking puts the slot on the system clipboard.
+                Button("\(Self.shortcutLabel(for: slot))  ·  \(filled.preview)") {
+                    filled.snapshot.restore()
+                }
+            } else {
+                Button("\(Self.shortcutLabel(for: slot))  ·  Empty") {}
+                    .disabled(true)
+            }
         }
 
         Divider()

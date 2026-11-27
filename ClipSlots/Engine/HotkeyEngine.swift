@@ -4,9 +4,9 @@ import os
 
 /// Owns the `CGEventTap` that sees every key event in the login session.
 ///
-/// Checkpoint 3: the tap only observes. Every event is passed through unchanged, and in Debug
-/// builds each one is logged with how long the callback took. The chord state machine
-/// (pass / swallow / synthesize) is added in Checkpoints 5 and 6.
+/// Each event goes through `ChordStateMachine`, which decides pass or swallow; this class
+/// carries out the resulting effects (pasteboard work happens off the callback, on the main
+/// queue). Checkpoint 5: the copy chord. Checkpoint 6 adds the paste chord.
 ///
 /// Threading: the tap's run loop source is on the main run loop, so the callback and all
 /// state here are main-thread only. The callback must stay fast: macOS disables a tap whose
@@ -19,6 +19,21 @@ final class HotkeyEngine: ObservableObject {
 
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
+
+    private var machine = ChordStateMachine()
+    private let store: SlotStore = .shared
+
+    /// `NSPasteboard.general.changeCount` when the latest ⌘C passed through.
+    private var copyBaselineChangeCount = 0
+    /// Bumped for every slot copy so an older, still-polling copy gives up.
+    private var copyGeneration = 0
+
+    /// How long to wait for the app to put its copy on the pasteboard (design: ~300 ms).
+    private static let copyWaitLimit: TimeInterval = 0.3
+    private static let copyPollInterval: TimeInterval = 0.01
+    /// After changeCount moves, wait this long for it to stop moving: some apps clear the
+    /// pasteboard and write their data in separate steps.
+    private static let copySettleTime: TimeInterval = 0.03
 
     private let log = Logger(subsystem: "com.clipslots.ClipSlots", category: "HotkeyEngine")
 
@@ -71,6 +86,7 @@ final class HotkeyEngine: ObservableObject {
         CFMachPortInvalidate(tap)
         self.tap = nil
         self.runLoopSource = nil
+        machine = ChordStateMachine()
         isRunning = false
         log.info("Event tap stopped")
     }
@@ -92,11 +108,93 @@ final class HotkeyEngine: ObservableObject {
         logEvent(type, event)
         #endif
 
+        let output = machine.handle(Self.keyEvent(type, event, time: start))
+        if let effect = output.effect {
+            perform(effect)
+        }
+
         let elapsed = DispatchTime.now().uptimeNanoseconds - start
         if elapsed > Self.slowCallbackThreshold {
             log.warning("Slow tap callback: \(Double(elapsed) / 1_000_000, format: .fixed(precision: 2), privacy: .public) ms")
         }
-        return Unmanaged.passUnretained(event)
+        return output.pass ? Unmanaged.passUnretained(event) : nil
+    }
+
+    private static func keyEvent(_ type: CGEventType, _ event: CGEvent, time: UInt64) -> KeyEvent {
+        let kind: KeyEvent.Kind
+        switch type {
+        case .keyUp: kind = .keyUp
+        case .flagsChanged: kind = .flagsChanged
+        default: kind = .keyDown
+        }
+        return KeyEvent(
+            kind: kind,
+            keyCode: event.getIntegerValueField(.keyboardEventKeycode),
+            flags: event.flags,
+            isRepeat: event.getIntegerValueField(.keyboardEventAutorepeat) != 0,
+            time: time
+        )
+    }
+
+    // MARK: - Effects
+
+    private func perform(_ effect: ChordStateMachine.Effect) {
+        switch effect {
+        case .copyStarted:
+            // Read synchronously: the app only sees ⌘C after this callback returns, so this is
+            // guaranteed to be the value from before its copy.
+            copyBaselineChangeCount = NSPasteboard.general.changeCount
+        case .copyToSlot(let slot):
+            copyGeneration += 1
+            let generation = copyGeneration
+            let baseline = copyBaselineChangeCount
+            DispatchQueue.main.async { [weak self] in
+                self?.waitForCopy(intoSlot: slot, baseline: baseline, generation: generation,
+                                  deadline: Date().addingTimeInterval(Self.copyWaitLimit))
+            }
+        }
+    }
+
+    /// Polls until the app's ⌘C lands on the pasteboard, then snapshots it into `slot`.
+    /// If nothing new arrives in time (e.g. nothing was selected), the slot is left unchanged.
+    private func waitForCopy(intoSlot slot: Int, baseline: Int, generation: Int,
+                             deadline: Date, lastSeen: Int? = nil) {
+        guard generation == copyGeneration else { return }
+        let current = NSPasteboard.general.changeCount
+
+        if current != baseline, current == lastSeen {
+            // Changed, and stable since the last check: the copy is complete.
+            saveClipboard(toSlot: slot)
+            return
+        }
+        guard Date() < deadline else {
+            if current != baseline {
+                saveClipboard(toSlot: slot) // still settling at the deadline; take what's there
+            } else {
+                log.info("Slot \(slot, privacy: .public) copy: clipboard never changed; slot left unchanged")
+            }
+            return
+        }
+        let delay = current != baseline ? Self.copySettleTime : Self.copyPollInterval
+        DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
+            self?.waitForCopy(intoSlot: slot, baseline: baseline, generation: generation,
+                              deadline: deadline, lastSeen: current)
+        }
+    }
+
+    private func saveClipboard(toSlot slot: Int) {
+        switch PasteboardSnapshot.capture() {
+        case .captured(let snapshot):
+            store.save(snapshot, toSlot: slot)
+            log.info("Saved \(snapshot.byteCount, privacy: .public) bytes to slot \(slot, privacy: .public)")
+        case .concealed:
+            log.info("Slot \(slot, privacy: .public) copy skipped: content is marked concealed/transient")
+        case .empty:
+            log.info("Slot \(slot, privacy: .public) copy skipped: clipboard is empty")
+        case .tooLarge(let bytes):
+            log.warning("Slot \(slot, privacy: .public) copy skipped: \(bytes, privacy: .public)+ bytes is over the size cap")
+            NSSound.beep()
+        }
     }
 
     #if DEBUG
