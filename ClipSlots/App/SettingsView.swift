@@ -70,6 +70,10 @@ struct SettingsView: View {
                     Text("Keep my clipboard when copying to a slot")
                     Text("⌘C + number fills the slot, then puts back what was on the clipboard before.")
                 }
+                Toggle(isOn: $settings.showLastUsedSlot) {
+                    Text("Show last used slot in the menu bar")
+                    Text("The icon shows the number of the slot you last copied to or pasted from.")
+                }
                 Toggle(isOn: $settings.persistSlots) {
                     Text("Remember slots after quitting")
                     Text("Saved unencrypted in ~/Library/Application Support/ClipSlots. Content that password managers mark as concealed is never saved.")

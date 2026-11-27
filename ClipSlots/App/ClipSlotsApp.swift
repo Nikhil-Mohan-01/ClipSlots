@@ -10,21 +10,32 @@ struct ClipSlotsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var permissions = Permissions.shared
     @StateObject private var feedback = MenuBarFeedback.shared
+    @StateObject private var settings = AppSettings.shared
 
     var body: some Scene {
         MenuBarExtra {
             MenuView(permissions: permissions)
         } label: {
-            // SF Symbols render as template images, so the icon adapts to light/dark menu bars.
-            Image(systemName: menuBarSymbol)
+            // Template images (ours and SF Symbols) adapt to light/dark menu bars.
+            menuBarIcon
                 .accessibilityLabel(permissions.isTrusted ? "ClipSlots" : "ClipSlots: Accessibility access needed")
         }
         .menuBarExtraStyle(.menu)
     }
 
-    private var menuBarSymbol: String {
-        if !permissions.isTrusted { return "exclamationmark.triangle" }
-        return feedback.flashSymbol ?? "doc.on.clipboard"
+    private var menuBarIcon: Image {
+        if !permissions.isTrusted { return Image(systemName: "exclamationmark.triangle") }
+        switch feedback.flash {
+        case .slotSaved(let slot)?:
+            return Image(nsImage: StatusIcon.image(.slot(slot)))
+        case .symbol(let name)?:
+            return Image(systemName: name)
+        case nil:
+            if settings.showLastUsedSlot, let slot = feedback.lastUsedSlot {
+                return Image(nsImage: StatusIcon.image(.slot(slot)))
+            }
+            return Image(nsImage: StatusIcon.image(.grid))
+        }
     }
 }
 
@@ -49,8 +60,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             // Run the event tap exactly while we're trusted: start on grant, stop on revoke.
             trustCancellable = permissions.$isTrusted
                 .removeDuplicates()
-                .sink { [weak self] trusted in
-                    self?.updateEngine(trusted: trusted)
+                .scan((previous: Bool?.none, current: permissions.isTrusted)) { ($0.current, $1) }
+                .sink { [weak self] change in
+                    self?.updateEngine(trusted: change.current)
+                    // Revoked while running (not just untrusted at launch): explain and re-prompt.
+                    if change.previous == true && !change.current {
+                        OnboardingWindowController.shared.show()
+                    }
                 }
         }
     }

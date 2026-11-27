@@ -51,6 +51,8 @@ struct ChordStateMachine {
     var copyWindow: UInt64
     /// How long ⌘V is held back waiting for a digit (design default 250 ms).
     var pasteHoldTimeout: UInt64
+    /// Keycodes of the C and V keys in the current keyboard layout.
+    var shortcutKeys: KeyboardLayout.ShortcutKeys = .ansi
 
     private(set) var state: State = .idle
 
@@ -125,7 +127,7 @@ struct ChordStateMachine {
                     return Output(pass: false, effects: [.copyToSlot(slot)])
                 }
                 // ⌘C repeats keep the original window; anything else ends it (and may re-arm below).
-                if commandOnly && event.keyCode == KeyCodes.c && event.isRepeat { return .pass }
+                if commandOnly && event.keyCode == shortcutKeys.copy && event.isRepeat { return .pass }
                 state = .idle
 
             case .pasteArmed:
@@ -146,11 +148,11 @@ struct ChordStateMachine {
 
             guard commandOnly, !event.isRepeat else { return .pass }
 
-            if event.keyCode == KeyCodes.c {
+            if event.keyCode == shortcutKeys.copy {
                 state = .copyArmed(deadline: event.time + copyWindow)
                 return Output(pass: true, effects: [.copyStarted])
             }
-            if event.keyCode == KeyCodes.v {
+            if event.keyCode == shortcutKeys.paste {
                 let deadline = event.time + pasteHoldTimeout
                 state = .pasteArmed(deadline: deadline)
                 swallowedKeys.insert(event.keyCode)

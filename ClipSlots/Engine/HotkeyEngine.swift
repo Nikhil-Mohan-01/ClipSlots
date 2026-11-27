@@ -1,4 +1,5 @@
 import AppKit
+import Carbon
 import Combine
 import CoreGraphics
 import os
@@ -18,6 +19,12 @@ final class HotkeyEngine: ObservableObject {
     /// True while the tap exists and is enabled.
     @Published private(set) var isRunning = false
 
+    /// True while some app has Secure Event Input on (a password field, Terminal's Secure
+    /// Keyboard Entry…). macOS then hides keystrokes from the tap, so chords can't work —
+    /// plain ⌘C / ⌘V are unaffected because nothing is intercepted.
+    @Published private(set) var isSecureInputActive = false
+    private var secureInputTimer: Timer?
+
     private var tap: CFMachPort?
     private var runLoopSource: CFRunLoopSource?
 
@@ -25,6 +32,7 @@ final class HotkeyEngine: ObservableObject {
     private let store: SlotStore = .shared
     private let settings: AppSettings = .shared
     private var settingsCancellable: AnyCancellable?
+    private var layoutObserver: NSObjectProtocol?
 
     /// `NSPasteboard.general.changeCount` when the latest ⌘C passed through.
     private var copyBaselineChangeCount = 0
@@ -73,15 +81,50 @@ final class HotkeyEngine: ObservableObject {
     private static let slowCallbackThreshold: UInt64 = 5_000_000 // 5 ms, in ns
 
     private init() {
+        updateShortcutKeys()
         machine = makeMachine()
+        layoutObserver = DistributedNotificationCenter.default().addObserver(
+            forName: NSNotification.Name(kTISNotifySelectedKeyboardInputSourceChanged as String),
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            self?.updateShortcutKeys()
+        }
         settingsCancellable = settings.objectWillChange
             .receive(on: DispatchQueue.main) // objectWillChange fires before the new value is set
             .sink { [weak self] in self?.applySettings() }
     }
 
     private func makeMachine() -> ChordStateMachine {
-        ChordStateMachine(copyWindow: UInt64(settings.copyWindowMs) * 1_000_000,
-                          pasteHoldTimeout: UInt64(settings.pasteHoldMs) * 1_000_000)
+        var machine = ChordStateMachine(copyWindow: UInt64(settings.copyWindowMs) * 1_000_000,
+                                        pasteHoldTimeout: UInt64(settings.pasteHoldMs) * 1_000_000)
+        machine.shortcutKeys = shortcutKeys
+        return machine
+    }
+
+    private func refreshSecureInput() {
+        let active = IsSecureEventInputEnabled()
+        guard active != isSecureInputActive else { return }
+        isSecureInputActive = active
+        log.info("Secure input \(active ? "on: chords paused" : "off", privacy: .public)")
+        if active {
+            // Key events stop arriving, so a held ⌘V would otherwise wait for its timer and a
+            // chord could be left half-done. Start clean when input comes back.
+            let output = machine.expire(at: .max)
+            output.forEach(perform)
+        }
+    }
+
+    // MARK: - Keyboard layout
+
+    private var shortcutKeys = KeyboardLayout.ShortcutKeys.ansi
+
+    /// Re-reads which keys type C and V. Called at start and whenever the layout changes.
+    private func updateShortcutKeys() {
+        let keys = KeyboardLayout.currentShortcutKeys()
+        shortcutKeys = keys
+        machine.shortcutKeys = keys
+        KeySynth.pasteKeyCode = keys.paste
+        log.info("Shortcut keys: C=\(keys.copy, privacy: .public) V=\(keys.paste, privacy: .public)")
     }
 
     private func applySettings() {
@@ -125,6 +168,10 @@ final class HotkeyEngine: ObservableObject {
         clipboardWatchTimer = Timer.scheduledTimer(withTimeInterval: Self.clipboardWatchInterval, repeats: true) { [weak self] _ in
             self?.refreshClipboardCache()
         }
+        secureInputTimer = Timer.scheduledTimer(withTimeInterval: 1.0, repeats: true) { [weak self] _ in
+            self?.refreshSecureInput()
+        }
+        refreshSecureInput()
         isRunning = true
         log.info("Event tap started")
         return true
@@ -143,6 +190,9 @@ final class HotkeyEngine: ObservableObject {
         clipboardWatchTimer?.invalidate()
         clipboardWatchTimer = nil
         clipboardCache = nil
+        secureInputTimer?.invalidate()
+        secureInputTimer = nil
+        isSecureInputActive = false
         isRunning = false
         log.info("Event tap stopped")
     }
@@ -260,6 +310,7 @@ final class HotkeyEngine: ObservableObject {
         }
         let changeCount = NSPasteboard.general.changeCount
         KeySynth.postCommandV()
+        MenuBarFeedback.shared.slotPasted(slot)
         log.info("Pasted slot \(slot, privacy: .public)")
 
         let work = DispatchWorkItem { [weak self] in self?.restorePendingClipboard() }

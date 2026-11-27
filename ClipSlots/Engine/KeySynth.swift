@@ -6,9 +6,13 @@ enum KeySynth {
     /// Arbitrary tag ("CLIPSLOT" in ASCII) written into `eventSourceUserData` on every event we post.
     static let marker: Int64 = 0x434C_4950_534C_4F54
 
+    /// The physical V key in the current layout (kept up to date by `HotkeyEngine`).
+    /// Posting the ANSI keycode on, say, Dvorak would send ⌘. instead of ⌘V.
+    static var pasteKeyCode: Int64 = KeyCodes.v
+
     /// Posts ⌘V down + up to the frontmost app.
     static func postCommandV() {
-        postKeyPress(keyCode: CGKeyCode(KeyCodes.v), flags: .maskCommand)
+        postKeyPress(keyCode: CGKeyCode(pasteKeyCode), flags: .maskCommand)
     }
 
     /// Posts a key down + up with exactly `flags` held.

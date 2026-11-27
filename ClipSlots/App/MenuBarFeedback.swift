@@ -1,33 +1,54 @@
 import AppKit
 import Combine
 
-/// Briefly swaps the menu bar icon to confirm (or reject) a chord, since slot copies and
-/// empty-slot pastes otherwise give no visible feedback. Main-thread only.
+/// What the menu bar icon shows besides the default: brief flashes that confirm (or reject) a
+/// chord, and the last slot used, for the optional badge. Main-thread only.
 final class MenuBarFeedback: ObservableObject {
     static let shared = MenuBarFeedback()
 
-    /// SF Symbol to show instead of the normal icon, while a flash is running.
-    @Published private(set) var flashSymbol: String?
+    enum Flash: Equatable {
+        /// Slot N was just filled.
+        case slotSaved(Int)
+        /// SF Symbol, e.g. for an empty-slot paste.
+        case symbol(String)
+    }
+
+    /// Shown instead of the normal icon while a flash is running.
+    @Published private(set) var flash: Flash?
+    /// The slot most recently copied to or pasted from.
+    @Published private(set) var lastUsedSlot: Int?
 
     private var resetWork: DispatchWorkItem?
 
     private init() {}
 
-    /// Slot N was filled: shows the slot's digit (slot 10 shows 0).
     func slotSaved(_ slot: Int) {
-        flash("\(slot == 10 ? 0 : slot).circle.fill")
+        lastUsedSlot = slot
+        show(.slotSaved(slot))
+    }
+
+    func slotPasted(_ slot: Int) {
+        lastUsedSlot = slot
     }
 
     /// ⌘V + N on an empty slot.
     func slotEmpty() {
         NSSound.beep()
-        flash("exclamationmark.circle")
+        show(.symbol("exclamationmark.circle"))
     }
 
-    func flash(_ symbol: String, for duration: TimeInterval = 0.8) {
+    func slotCleared(_ slot: Int) {
+        if lastUsedSlot == slot { lastUsedSlot = nil }
+    }
+
+    func allSlotsCleared() {
+        lastUsedSlot = nil
+    }
+
+    private func show(_ flash: Flash, for duration: TimeInterval = 0.8) {
         resetWork?.cancel()
-        flashSymbol = symbol
-        let work = DispatchWorkItem { [weak self] in self?.flashSymbol = nil }
+        self.flash = flash
+        let work = DispatchWorkItem { [weak self] in self?.flash = nil }
         resetWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }

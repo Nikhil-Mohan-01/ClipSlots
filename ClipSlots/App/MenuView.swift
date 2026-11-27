@@ -15,6 +15,10 @@ struct MenuView: View {
                 OnboardingWindowController.shared.show()
             }
             Divider()
+        } else if engine.isSecureInputActive {
+            Text("⏸ Paused: a password field or secure app has keyboard focus")
+            Text("Plain ⌘C / ⌘V still work")
+            Divider()
         } else {
             Text(engine.isRunning ? "Keyboard listener: On" : "Keyboard listener: Starting…")
             Divider()
@@ -30,6 +34,7 @@ struct MenuView: View {
         Text("Click to copy  ·  ⌥-click to clear")
         Button("Clear All Slots") {
             store.clearAll()
+            MenuBarFeedback.shared.allSlotsCleared()
         }
         .disabled(store.isEmpty)
 
@@ -69,6 +74,7 @@ private struct SlotRow: View {
                 // Menu actions run on mouse-up; the ⌥ key state is read at that moment.
                 if NSEvent.modifierFlags.contains(.option) {
                     store.clear(slot: slot)
+                    MenuBarFeedback.shared.slotCleared(slot)
                 } else {
                     filled.snapshot.restore()
                 }

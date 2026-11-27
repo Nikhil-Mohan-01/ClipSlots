@@ -30,6 +30,10 @@ final class AppSettings: ObservableObject {
     @Published var restoreClipboardAfterSlotCopy: Bool {
         didSet { defaults.set(restoreClipboardAfterSlotCopy, forKey: Keys.restoreAfterSlotCopy) }
     }
+    /// Show the last slot copied to / pasted from on the menu bar icon.
+    @Published var showLastUsedSlot: Bool {
+        didSet { defaults.set(showLastUsedSlot, forKey: Keys.showLastUsedSlot) }
+    }
     /// Keep slots on disk across restarts.
     @Published var persistSlots: Bool {
         didSet { defaults.set(persistSlots, forKey: Keys.persistSlots) }
@@ -41,6 +45,7 @@ final class AppSettings: ObservableObject {
         static let restoreDelayMs = "restoreDelayMs"
         static let restoreAfterSlotCopy = "restoreClipboardAfterSlotCopy"
         static let persistSlots = "persistSlots"
+        static let showLastUsedSlot = "showLastUsedSlot"
     }
 
     private let defaults: UserDefaults
@@ -56,6 +61,7 @@ final class AppSettings: ObservableObject {
         restoreDelayMs = int(Keys.restoreDelayMs, Defaults.restoreDelayMs, Range.restoreDelayMs)
         restoreClipboardAfterSlotCopy = defaults.bool(forKey: Keys.restoreAfterSlotCopy)
         persistSlots = defaults.bool(forKey: Keys.persistSlots)
+        showLastUsedSlot = defaults.bool(forKey: Keys.showLastUsedSlot)
     }
 
     func resetTimings() {

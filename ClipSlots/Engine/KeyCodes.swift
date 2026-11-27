@@ -3,8 +3,8 @@ import CoreGraphics
 /// Virtual keycodes ClipSlots cares about (values from Carbon's `kVK_ANSI_*`).
 ///
 /// Digits are matched by keycode because the number row is in the same physical place on
-/// every layout. C and V use the ANSI keycodes for now; layout-aware matching (Dvorak,
-/// AZERTY…) comes in Checkpoint 9.
+/// every layout. `c` / `v` are only the ANSI defaults: the real C/V keys come from
+/// `KeyboardLayout`, which follows the user's layout (Dvorak, AZERTY…).
 enum KeyCodes {
     static let c: Int64 = 8   // kVK_ANSI_C
     static let v: Int64 = 9   // kVK_ANSI_V
