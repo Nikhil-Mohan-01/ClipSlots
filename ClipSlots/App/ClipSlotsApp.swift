@@ -9,16 +9,22 @@ import SwiftUI
 struct ClipSlotsApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @StateObject private var permissions = Permissions.shared
+    @StateObject private var feedback = MenuBarFeedback.shared
 
     var body: some Scene {
         MenuBarExtra {
             MenuView(permissions: permissions)
         } label: {
             // SF Symbols render as template images, so the icon adapts to light/dark menu bars.
-            Image(systemName: permissions.isTrusted ? "doc.on.clipboard" : "exclamationmark.triangle")
+            Image(systemName: menuBarSymbol)
                 .accessibilityLabel(permissions.isTrusted ? "ClipSlots" : "ClipSlots: Accessibility access needed")
         }
         .menuBarExtraStyle(.menu)
+    }
+
+    private var menuBarSymbol: String {
+        if !permissions.isTrusted { return "exclamationmark.triangle" }
+        return feedback.flashSymbol ?? "doc.on.clipboard"
     }
 }
 

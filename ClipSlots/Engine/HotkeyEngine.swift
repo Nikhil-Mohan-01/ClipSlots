@@ -194,7 +194,7 @@ final class HotkeyEngine: ObservableObject {
     private func paste(slot: Int) {
         guard let slotSnapshot = store[slot]?.snapshot else {
             log.info("Slot \(slot, privacy: .public) is empty; nothing to paste")
-            NSSound.beep()
+            MenuBarFeedback.shared.slotEmpty()
             return
         }
 
@@ -270,6 +270,7 @@ final class HotkeyEngine: ObservableObject {
         switch PasteboardSnapshot.capture() {
         case .captured(let snapshot):
             store.save(snapshot, toSlot: slot)
+            MenuBarFeedback.shared.slotSaved(slot)
             log.info("Saved \(snapshot.byteCount, privacy: .public) bytes to slot \(slot, privacy: .public)")
         case .concealed:
             log.info("Slot \(slot, privacy: .public) copy skipped: content is marked concealed/transient")

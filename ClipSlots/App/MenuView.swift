@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// Status menu UI.
+/// Status menu UI: one row per slot, then Clear All and Quit.
 ///
-/// Slot rows show a one-line preview; thumbnails, file icons and clearing arrive in Checkpoint 7.
+/// Click a filled row to put that slot on the system clipboard; ⌥-click it to clear the slot.
 struct MenuView: View {
     @ObservedObject var permissions: Permissions
     @ObservedObject var engine: HotkeyEngine = .shared
@@ -21,16 +21,16 @@ struct MenuView: View {
 
         // Display order: 1…9, then 10 (bound to the `0` key).
         ForEach(SlotStore.slotNumbers, id: \.self) { slot in
-            if let filled = store[slot] {
-                // Clicking puts the slot on the system clipboard.
-                Button("\(Self.shortcutLabel(for: slot))  ·  \(filled.preview)") {
-                    filled.snapshot.restore()
-                }
-            } else {
-                Button("\(Self.shortcutLabel(for: slot))  ·  Empty") {}
-                    .disabled(true)
-            }
+            SlotRow(slot: slot, filled: store[slot], store: store)
         }
+
+        Divider()
+
+        Text("Click to copy  ·  ⌥-click to clear")
+        Button("Clear All Slots") {
+            store.clearAll()
+        }
+        .disabled(store.isEmpty)
 
         Divider()
 
@@ -43,5 +43,40 @@ struct MenuView: View {
     /// The chord digit for a slot: slots 1–9 use their own digit, slot 10 uses `0`.
     static func shortcutLabel(for slot: Int) -> String {
         "⌘\(slot == 10 ? 0 : slot)"
+    }
+}
+
+private struct SlotRow: View {
+    let slot: Int
+    let filled: SlotStore.Slot?
+    let store: SlotStore
+
+    var body: some View {
+        if let filled {
+            Button {
+                // Menu actions run on mouse-up; the ⌥ key state is read at that moment.
+                if NSEvent.modifierFlags.contains(.option) {
+                    store.clear(slot: slot)
+                } else {
+                    filled.snapshot.restore()
+                }
+            } label: {
+                Label {
+                    Text("\(MenuView.shortcutLabel(for: slot))   \(filled.summary.title)")
+                } icon: {
+                    if let icon = filled.summary.icon {
+                        Image(nsImage: icon)
+                    } else {
+                        Image(systemName: filled.summary.symbolName)
+                    }
+                }
+            }
+        } else {
+            // Disabled, so it's drawn dimmed.
+            Button {} label: {
+                Label("\(MenuView.shortcutLabel(for: slot))   Empty", systemImage: "circle.dashed")
+            }
+            .disabled(true)
+        }
     }
 }
