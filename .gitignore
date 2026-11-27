@@ -15,3 +15,6 @@ xcuserdata/
 # Release artifacts
 *.dmg
 *.zip
+
+# Release output
+dist/
